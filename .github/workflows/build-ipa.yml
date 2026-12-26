@@ -19,7 +19,7 @@ jobs:
       - name: Fetch source bundle
         run: |
           set -euo pipefail
-          curl -sSL --retry 3 -m 300 -o "$RUNNER_TEMP/src.zip" "https://aka.doubaocdn.com/s/cShsqYVfs5"
+          curl -sSL --retry 3 -m 300 -o "$RUNNER_TEMP/src.zip" "https://aka.doubaocdn.com/s/YrfTR2Cb2e"
           ls -la "$RUNNER_TEMP/src.zip"
           mkdir -p "$RUNNER_TEMP/src"
           unzip -q "$RUNNER_TEMP/src.zip" -d "$RUNNER_TEMP/src"
