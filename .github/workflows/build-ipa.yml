@@ -1,0 +1,91 @@
+name: build-ios-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-ipa.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch source bundle
+        run: |
+          set -euo pipefail
+          curl -sSL --retry 3 -m 300 -o "$RUNNER_TEMP/src.zip" "https://aka.doubaocdn.com/s/cShsqYVfs5"
+          ls -la "$RUNNER_TEMP/src.zip"
+          mkdir -p "$RUNNER_TEMP/src"
+          unzip -q "$RUNNER_TEMP/src.zip" -d "$RUNNER_TEMP/src"
+          find "$RUNNER_TEMP/src" -maxdepth 4 -name "YuanXuan.xcodeproj"
+
+      - name: Build unsigned IPA
+        id: build
+        run: |
+          set -euo pipefail
+          PROJ=$(find "$RUNNER_TEMP/src" -maxdepth 4 -name "YuanXuan.xcodeproj" | head -1)
+          echo "project: $PROJ"
+          XLOG="$RUNNER_TEMP/xcodebuild.log"
+          xcodebuild -version
+          set +e
+          xcodebuild -project "$PROJ" -scheme YuanXuan -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > "$XLOG" 2>&1
+          RC=$?
+          set -e
+          echo "xcodebuild rc=$RC"
+          tail -80 "$XLOG" || true
+          if [ "$RC" -ne 0 ]; then
+            mkdir -p "$GITHUB_WORKSPACE/.build"
+            tail -c 60000 "$XLOG" > "$GITHUB_WORKSPACE/.build/last-error.log"
+            exit "$RC"
+          fi
+          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/YuanXuan.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/pkg/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/pkg/Payload/"
+          cd "$RUNNER_TEMP/pkg"
+          zip -qry "$GITHUB_WORKSPACE/YuanXuan-unsigned.ipa" Payload
+          cd "$GITHUB_WORKSPACE"
+          SHA=$(shasum -a 256 YuanXuan-unsigned.ipa | awk '{print $1}')
+          SIZE=$(stat -f%z YuanXuan-unsigned.ipa)
+          echo "IPA_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "IPA_SIZE=$SIZE" >> "$GITHUB_ENV"
+          echo "ipa sha256=$SHA size=$SIZE"
+          tail -c 30000 "$XLOG" > build-tail.log
+
+      - name: Publish release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NOTES="源选 iOS 未签名 IPA（v1.0.0 build 1）。安装：用爱思助手 / Sideloadly / AltStore 以个人 Apple ID 自签，7 天内有效。
+          SHA-256: $IPA_SHA
+          Size: $IPA_SIZE bytes
+          Commit: $GITHUB_SHA"
+          gh release view ios-unsigned --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create ios-unsigned --repo "$GITHUB_REPOSITORY" --title "源选 iOS 未签名 IPA" --notes "$NOTES"
+          gh release upload ios-unsigned YuanXuan-unsigned.ipa build-tail.log --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit ios-unsigned --repo "$GITHUB_REPOSITORY" --latest --notes "$NOTES"
+
+      - name: Report status
+        if: always()
+        run: |
+          set -euo pipefail
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git pull --rebase origin main || true
+          mkdir -p .build
+          if [ "${{ job.status }}" = "success" ]; then
+            printf 'OK %s sha256=%s size=%s run=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$IPA_SHA" "$IPA_SIZE" "${{ github.run_number }}" > .build/status.txt
+            git rm -q --ignore-unmatch .build/last-error.log || true
+          else
+            printf 'FAIL %s run=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${{ github.run_number }}" > .build/status.txt
+          fi
+          git add -A .build
+          git commit -m "build status ${{ github.run_number }}" || true
+          git push origin HEAD:main || true
