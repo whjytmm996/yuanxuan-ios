@@ -19,7 +19,7 @@ jobs:
       - name: Fetch source bundle
         run: |
           set -euo pipefail
-          curl -sSL --retry 3 -m 300 -o "$RUNNER_TEMP/src.zip" "https://aka.doubaocdn.com/s/tFS8lyi1eA"
+          curl -sSL --retry 3 -m 300 -o "$RUNNER_TEMP/src.zip" "https://aka.doubaocdn.com/s/eFjV3UDOVZ"
           ls -la "$RUNNER_TEMP/src.zip"
           mkdir -p "$RUNNER_TEMP/src"
           unzip -q "$RUNNER_TEMP/src.zip" -d "$RUNNER_TEMP/src"
@@ -64,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NOTES="源选 iOS 未签名 IPA（v1.1.0 build 2）。安装：用爱思助手 / Sideloadly / AltStore 以个人 Apple ID 自签，7 天内有效。
+          NOTES="源选 iOS 未签名 IPA（v1.1.1 build 3）。安装：用爱思助手 / Sideloadly / AltStore 以个人 Apple ID 自签，7 天内有效。
           SHA-256: $IPA_SHA
           Size: $IPA_SIZE bytes
           Commit: $GITHUB_SHA"
